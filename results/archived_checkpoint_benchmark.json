@@ -1,0 +1,16 @@
+{
+  "checkpoint": "weights/best.pt",
+  "classes": [
+    "hat",
+    "person"
+  ],
+  "parameters": 7056607,
+  "device": "cpu",
+  "platform": "macOS-14.6-arm64-arm-64bit",
+  "torch_version": "2.13.0",
+  "image_size": 640,
+  "iterations": 20,
+  "median_inference_ms": 94.79379099866492,
+  "median_fps": 10.549214135914072,
+  "scope": "model forward pass only; excludes decoding, NMS, tracking, and video I/O"
+}
