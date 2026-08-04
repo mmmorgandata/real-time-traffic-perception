@@ -1,4 +1,4 @@
-"""Exports a YOLOv8 *.pt model to ONNX and TorchScript formats
+"""Exports a YOLOv5 *.pt model to ONNX and TorchScript formats
 
 Usage:
     $ export PYTHONPATH="$PWD" && python models/export.py --weights ./weights/yolov5s.pt --img 640 --batch 1

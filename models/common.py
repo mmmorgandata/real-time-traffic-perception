@@ -1,4 +1,4 @@
-# YOLOv8 common modules
+# YOLOv5 common modules
 
 import math
 from copy import copy

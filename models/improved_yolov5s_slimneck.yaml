@@ -1,5 +1,5 @@
-# Improved lightweight traffic detector described in the capstone thesis.
-# The public research stack is anchor-based and uses a GSConv SlimNeck,
+# Improved lightweight YOLOv5 traffic detector based on the archived project.
+# The model uses a GSConv SlimNeck,
 # parameter-free SimAM attention, and Wise-IoU box regression.
 
 nc: 5
@@ -48,4 +48,3 @@ head:
    [-1, 1, SimAM, [0.0001]],
 
    [[20, 24, 28], 1, Detect, [nc, anchors]]]
-

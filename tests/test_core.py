@@ -13,7 +13,7 @@ from utils.loss import WiseIoULoss
 class ImprovedDetectorTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.model = Model("models/improved_yolov8s_slimneck.yaml")
+        cls.model = Model("models/improved_yolov5s_slimneck.yaml")
 
     def test_model_contains_thesis_modules_and_runs(self):
         self.assertTrue(any(isinstance(module, GSConv) for module in self.model.modules()))

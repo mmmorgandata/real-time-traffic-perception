@@ -1,4 +1,4 @@
-# YOLOv8 YOLO-specific modules
+# YOLOv5 model-specific modules
 
 import argparse
 import logging
