@@ -1,0 +1,25 @@
+.DS_Store
+.idea/
+.vscode/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.venv/
+venv/
+
+# Local data, model artifacts, and generated outputs
+datasets/
+runs/
+outputs/
+*.mp4
+*.avi
+*.mov
+*.pt
+*.pth
+*.t7
+*.pb
+track.txt
+speed.txt
+.env
