@@ -12,18 +12,18 @@ The following aggregate results are historical values transcribed from the under
 
 | Model | Precision | Recall | mAP | FPS | Parameters (M) |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| YOLOv5 | 92.5% | 91.2% | 96.3% | 34.1 | 21.9 |
-| YOLOv7 | 93.2% | 92.4% | 95.2% | 45.8 | 37.4 |
-| YOLOv8 | 95.4% | 95.2% | 95.8% | 46.2 | 32.6 |
-| Improved YOLOv8 | 96.9% | 96.3% | 97.5% | 48.2 | 17.2 |
+| YOLOv5 reference | 92.5% | 91.2% | 96.3% | 34.1 | 21.9 |
+| YOLOv7 reference | 93.2% | 92.4% | 95.2% | 45.8 | 37.4 |
+| YOLOv5 baseline | 95.4% | 95.2% | 95.8% | 46.2 | 32.6 |
+| Improved YOLOv5 | 96.9% | 96.3% | 97.5% | 48.2 | 17.2 |
 
-The improved model achieved the strongest overall result in the reported comparison while reducing the parameter count relative to the baseline YOLOv8 model.
+The improved YOLOv5 model achieved the strongest overall result in the reported comparison while reducing the parameter count relative to the baseline model.
 
 ### Training dynamics
 
 The following figure presents selected training and validation dynamics for the improved detector, including localization loss, objectness loss, classification loss, precision, recall, mAP@0.5, and mAP@0.5:0.95.
 
-![Improved YOLOv8 training and validation curves](assets/improved_yolov8_training_curves.png)
+![Improved YOLOv5 training and validation curves](assets/improved_yolov5_training_curves.png)
 
 The aggregate visualization is shared to communicate model convergence and performance. The underlying partner dataset, per-sample annotations, and raw experiment logs remain restricted under the project's data-sharing conditions.
 
@@ -31,8 +31,8 @@ The aggregate visualization is shared to communicate model convergence and perfo
 
 | Pipeline | Identity errors | Missed detections | MOTA | MOTP |
 | --- | ---: | ---: | ---: | ---: |
-| Improved YOLOv8 + DeepSORT | 18 | 43 | 91.43% | 91.34% |
-| Improved YOLOv8 + Improved DeepSORT | 11 | 29 | 93.64% | 94.68% |
+| Improved YOLOv5 + DeepSORT | 18 | 43 | 91.43% | 91.34% |
+| Improved YOLOv5 + Improved DeepSORT | 11 | 29 | 93.64% | 94.68% |
 
 Replacing the original overlap-based association stage with the improved matching method reduced identity errors and missed detections in the reported evaluation.
 

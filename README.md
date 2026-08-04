@@ -34,14 +34,14 @@ These aggregate results are transcribed from the original thesis and are include
 
 | Model | Precision | Recall | mAP | FPS | Parameters (M) |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| YOLOv5 | 92.5% | 91.2% | 96.3% | 34.1 | 21.9 |
-| YOLOv7 | 93.2% | 92.4% | 95.2% | 45.8 | 37.4 |
-| YOLOv8 | 95.4% | 95.2% | 95.8% | 46.2 | 32.6 |
-| Improved YOLOv8 | 96.9% | 96.3% | 97.5% | 48.2 | 17.2 |
+| YOLOv5 reference | 92.5% | 91.2% | 96.3% | 34.1 | 21.9 |
+| YOLOv7 reference | 93.2% | 92.4% | 95.2% | 45.8 | 37.4 |
+| YOLOv5 baseline | 95.4% | 95.2% | 95.8% | 46.2 | 32.6 |
+| Improved YOLOv5 | 96.9% | 96.3% | 97.5% | 48.2 | 17.2 |
 
 The reported optimized detector and optimized DeepSORT pipeline reached 93.64% MOTA and 94.68% MOTP.
 
-![Improved detector training and validation curves](results/assets/improved_yolov8_training_curves.png)
+![Improved YOLOv5 training and validation curves](results/assets/improved_yolov5_training_curves.png)
 
 The curves show selected training results from the restricted dataset. Source data and raw experiment logs remain private. See [`results/README.md`](results/README.md) for metric definitions and reporting scope.
 
