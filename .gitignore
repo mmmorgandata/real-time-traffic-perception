@@ -15,6 +15,7 @@ datasets/
 runs/
 outputs/
 *.mp4
+!results/assets/*.mp4
 *.avi
 *.mov
 *.pt
