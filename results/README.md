@@ -19,6 +19,14 @@ The following aggregate results were reported under consistent experimental cond
 
 The improved model achieved the strongest overall result in the reported comparison while reducing the parameter count relative to the baseline YOLOv8 model.
 
+### Training dynamics
+
+The following figure presents selected training and validation dynamics for the improved detector, including localization loss, objectness loss, classification loss, precision, recall, mAP@0.5, and mAP@0.5:0.95.
+
+![Improved YOLOv8 training and validation curves](assets/improved_yolov8_training_curves.png)
+
+The aggregate visualization is shared to communicate model convergence and performance. The underlying partner dataset, per-sample annotations, and raw experiment logs remain restricted under the project's data-sharing conditions.
+
 ## Selected tracking results
 
 | Pipeline | Identity errors | Missed detections | MOTA | MOTP |

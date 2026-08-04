@@ -40,6 +40,10 @@ For tracking, the reported optimized YOLOv8 and optimized DeepSORT combination r
 
 These selected aggregate values are reported from the completed capstone experiments. The restricted partner dataset and production checkpoints are not part of the public release.
 
+![Improved YOLOv8 training and validation curves](results/assets/improved_yolov8_training_curves.png)
+
+The displayed curves summarize model convergence on the restricted industry dataset; source recordings, annotations, and raw experiment logs are not publicly distributed.
+
 See [`results/README.md`](results/README.md) for selected detection and tracking results and the public reproducibility scope.
 
 ## Core calculations
