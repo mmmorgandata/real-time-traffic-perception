@@ -1,33 +1,36 @@
 # Real-Time Traffic Perception System
 
-An undergraduate capstone project for detecting and tracking road vehicles in dashcam video, estimating their speed and monocular distance, and visualizing rear-end collision risk in real time.
+An industry-partnered undergraduate capstone for vehicle detection, multi-object tracking, monocular distance and speed estimation, and rear-end collision warning in dashcam video.
 
-The system combines a YOLO-based detector with DeepSORT multi-object tracking. It was developed and evaluated on highway-freight dashcam footage collected in Guizhou, China.
+## Method
 
-## System pipeline
+The public implementation follows the method described in the thesis:
 
-1. Detect road users in each dashcam frame.
-2. Associate detections across frames with DeepSORT.
-3. Estimate vehicle speed from tracked pixel displacement.
-4. Estimate following distance with a calibrated pinhole-camera model.
-5. Estimate time to collision and render color-coded warnings.
+1. detect traffic participants with a lightweight detector;
+2. strengthen neck feature fusion with `GSConv` and `VoVGSCSP`;
+3. apply parameter-free `SimAM` attention;
+4. optimize bounding-box regression with Wise-IoU v3 dynamic focusing;
+5. track detections with DeepSORT, using CIoU for the spatial association stage;
+6. estimate distance using the calibrated pinhole-camera relationship;
+7. estimate relative speed from tracked displacement and calculate time to collision.
 
-The warning visualization uses green for normal following conditions, yellow for low risk, and red for high risk.
+The warning visualization uses green for normal conditions, yellow for low risk, and red for high risk. The research prototype uses a three-second time-to-collision threshold, with high risk at 1.5 seconds or less.
 
-## Research design
+## What is reproducible
 
-The accompanying thesis investigated the following improvements for traffic-specific edge inference:
+The repository includes the model modules, model configuration, loss implementation, training and validation entry points, tracking evaluation, geometry calculations, and automated tests. A one-epoch synthetic smoke run verifies that model construction, forward and backward passes, Wise-IoU training, validation, checkpoint writing, and curve generation work together.
 
-- a SlimNeck feature-fusion network built around GSConv;
-- parameter-free SimAM attention;
-- Wise-IoU localization loss; and
-- CIoU-based association for DeepSORT when bounding boxes do not overlap.
+The partner-provided recordings, annotations, dataset splits, production detector weights, and DeepSORT ReID checkpoint are not publicly distributed because they are governed by the industry collaboration agreement. Therefore:
 
-The cleaned source in this repository preserves the perception pipeline, model definitions, and calculation methods available in the original project archive. Partner-provided videos, annotations, dataset splits, raw training logs, and production weights are intentionally excluded because of confidentiality, privacy, and data-governance constraints.
+- the software and experiment procedure are reproducible;
+- authorized users can retrain and evaluate with the restricted artifacts;
+- the exact thesis metrics cannot be independently regenerated from this public repository alone.
 
-## Reported results
+The archived training stack uses an anchor-based YOLO implementation. The thesis-era name “Improved YOLOv8” is retained for correspondence with the report, but this code should not be interpreted as a drop-in configuration for current Ultralytics YOLOv8 releases.
 
-The thesis reported the following detector comparison under the same experimental conditions:
+## Reported thesis results
+
+These aggregate results are transcribed from the completed capstone experiments on the restricted industry dataset.
 
 | Model | Precision | Recall | mAP | FPS | Parameters (M) |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -36,59 +39,33 @@ The thesis reported the following detector comparison under the same experimenta
 | YOLOv8 | 95.4% | 95.2% | 95.8% | 46.2 | 32.6 |
 | Improved YOLOv8 | 96.9% | 96.3% | 97.5% | 48.2 | 17.2 |
 
-For tracking, the reported optimized YOLOv8 and optimized DeepSORT combination reached 93.64% MOTA and 94.68% MOTP.
+The reported optimized detector and optimized DeepSORT pipeline reached 93.64% MOTA and 94.68% MOTP.
 
-These selected aggregate values are reported from the completed capstone experiments. The restricted partner dataset and production checkpoints are not part of the public release.
+![Improved detector training and validation curves](results/assets/improved_yolov8_training_curves.png)
 
-![Improved YOLOv8 training and validation curves](results/assets/improved_yolov8_training_curves.png)
-
-The displayed curves summarize model convergence on the restricted industry dataset; source recordings, annotations, and raw experiment logs are not publicly distributed.
-
-See [`results/README.md`](results/README.md) for selected detection and tracking results and the public reproducibility scope.
-
-## Core calculations
-
-Monocular following distance is estimated with the pinhole-camera relationship:
-
-```text
-distance = (reference_object_size * focal_length) / detected_pixel_size
-```
-
-Tracked displacement is converted into an approximate vehicle speed using the detected object's reference width, its bounding-box width, the frame rate, and the number of frames between samples:
-
-```text
-speed_kmh = pixel_displacement * reference_width / box_width
-            * frames_per_second / sampled_frame_interval * 3.6
-```
-
-Collision risk is then estimated from the remaining following distance and relative speed:
-
-```text
-time_to_collision = following_distance / relative_speed
-```
-
-The prototype compares time to collision with a configurable three-second braking-time threshold to assign normal, low-risk, and high-risk warning states.
+The curves show selected training results from the restricted dataset. Source data and raw experiment logs remain private. See [`results/README.md`](results/README.md) for metric definitions and reporting scope.
 
 ## Repository structure
 
 ```text
 .
-├── detect.py                 # End-to-end video inference pipeline
-├── train.py                  # Detector training entry point
-├── models/                   # YOLO model definitions and configurations
-├── deep_sort/                # Multi-object tracking implementation
-├── utils/                    # Detection, distance, warning, and training utilities
-├── counter/                  # Optional line-crossing counters
-├── data/                     # Dataset configuration templates
-├── tools/                    # Checkpoint history and benchmark utilities
-├── results/                  # Reported tables and reproducibility notes
-├── weights/                  # Place detector weights here
-└── checkpoints/              # Place the DeepSORT ReID checkpoint here
+├── detect.py                              # Video inference and warning pipeline
+├── train.py                               # Detector training
+├── test.py                                # Detector validation
+├── evaluate_tracking.py                   # MOT-format MOTA/MOTP evaluation
+├── models/improved_yolov8s_slimneck.yaml  # Thesis architecture configuration
+├── models/common.py                       # GSConv, VoVGSCSP, and SimAM
+├── utils/loss.py                          # Wise-IoU and training losses
+├── utils/distance.py                      # Distance, speed, TTC, and risk equations
+├── deep_sort/                             # DeepSORT with CIoU association
+├── data/traffic_restricted.yaml           # Private-dataset path template
+├── tests/                                 # Public deterministic tests
+└── results/                               # Selected reported results
 ```
 
-## Setup
+## Installation
 
-Python 3.8 or later is recommended. Create an isolated environment and install the dependencies:
+Python 3.10 or 3.11 is recommended.
 
 ```bash
 python -m venv .venv
@@ -97,22 +74,52 @@ python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
 ```
 
-CUDA is optional. The detector and tracker automatically use a GPU when one is available.
+CUDA is optional. CPU execution is supported but slower.
 
-## Model files
+## Dataset layout
 
-Production model files are not publicly distributed. Authorized users can place compatible local files at:
+Prepare YOLO-format images and labels in a sibling directory outside the repository:
 
 ```text
-weights/best.pt
-checkpoints/ckpt.t7
+├── real-time-traffic-perception/
+└── datasets/traffic/
+    ├── images/train
+    ├── images/val
+    ├── images/test
+    └── labels/
+        ├── train
+        ├── val
+        └── test
 ```
 
-Use detector weights compatible with the legacy YOLO model loader in this repository. The DeepSORT checkpoint must be compatible with the feature extractor in `deep_sort/deep_sort/deep/feature_extractor.py`.
+Update the paths and class names in `data/traffic_restricted.yaml` if the authorized dataset uses a different layout.
 
-## Run inference
+## Train and validate
 
-Process a video and save the annotated result under `runs/detect/`:
+```bash
+python train.py \
+  --data data/traffic_restricted.yaml \
+  --cfg models/improved_yolov8s_slimneck.yaml \
+  --hyp data/hyp.scratch.yaml \
+  --weights '' \
+  --img-size 640 \
+  --epochs 300
+```
+
+Validate a trained checkpoint:
+
+```bash
+python test.py \
+  --data data/traffic_restricted.yaml \
+  --weights runs/train/exp/weights/best.pt \
+  --img-size 640
+```
+
+Training writes checkpoints and `results.png` under `runs/train/`. These generated artifacts are ignored by Git.
+
+## Run the perception pipeline
+
+Place authorized compatible files at `weights/best.pt` and `checkpoints/ckpt.t7`, then run:
 
 ```bash
 python detect.py \
@@ -122,35 +129,50 @@ python detect.py \
   --device 0
 ```
 
-Use `--device cpu` on a machine without CUDA. Add `--view-img` to display frames while processing.
+Use `--device cpu` without CUDA. Annotated video, tracking records, and speed records are written under `runs/detect/`.
 
-The pipeline writes optional tracking and speed logs to `track.txt` and `speed.txt`. Generated outputs are excluded by `.gitignore`.
+## Evaluate tracking
 
-## Train a detector
-
-Prepare a YOLO-format dataset, update a configuration under `data/`, and run:
+Ground truth and predictions must use standard MOTChallenge text format. Store ground truth at `<data-root>/<sequence>/gt/gt.txt` and predictions at `<results-root>/<sequence>.txt`.
 
 ```bash
-python train.py \
-  --data data/your_dataset.yaml \
-  --cfg models/yolov8s.yaml \
-  --weights '' \
-  --img-size 640 \
-  --epochs 100
+python evaluate_tracking.py \
+  --data-root path/to/mot-dataset \
+  --results-root path/to/tracker-results \
+  --sequence sequence-name
 ```
 
-Dataset paths and hyperparameters should be adapted to the target camera and road environment.
+The CSV, JSON, and text reports include raw `motmetrics` values plus `MOTA_percent` and `MOTP_overlap_percent`, matching the higher-is-better percentage convention used in the thesis.
 
-## Calibration and limitations
+## Verify the code
 
-Monocular distance estimates depend on the focal-length and reference-height constants in `utils/distance.py`. Recalibrate them for each camera installation.
+```bash
+python -m pytest -q
+python train.py --help
+python test.py --help
+python evaluate_tracking.py --help
+```
 
-Speed estimation uses a linear mapping from image displacement to physical motion. Perspective, camera pitch, road slope, occlusion, and unusual vehicle dimensions can introduce substantial error. The collision warning is a research prototype and must not be treated as a certified driver-assistance system.
+## Core equations
 
-## License
+```text
+distance_m = reference_height_m * focal_length_px / bounding_box_height_px
 
-This project is distributed under the GPL-3.0 license. See `LICENSE` for details.
+speed_kmh = pixel_displacement * reference_width_m / bounding_box_width_px
+            * frames_per_second / sampled_frame_interval
+            * perspective_scale * 3.6
 
-## Acknowledgments
+time_to_collision_s = distance_m / closing_speed_mps
+```
 
-This capstone was completed at South China University of Technology under the supervision of Professor Pengpeng Xu. It builds on open-source YOLO and DeepSORT implementations; their original license notices are retained where applicable.
+Reference dimensions and focal length in `utils/distance.py` are prototype defaults. They must be calibrated for the camera, mounting geometry, road perspective, and target vehicle population.
+
+## Limitations
+
+Monocular estimates are sensitive to camera pitch, focal calibration, road slope, occlusion, and vehicle-size variation. Speed is an approximation derived from image motion rather than a direct sensor measurement. This project is a research prototype and is not a certified driver-assistance or safety system.
+
+## License and acknowledgments
+
+This project is distributed under GPL-3.0. It builds on GPL-compatible YOLO and DeepSORT research implementations; upstream notices are retained where applicable.
+
+The capstone was completed at South China University of Technology under the supervision of Professor Pengpeng Xu.

@@ -14,6 +14,7 @@ from utils.datasets import LoadStreams, LoadImages
 from utils.general import check_img_size, check_requirements, check_imshow, non_max_suppression, apply_classifier, \
     scale_coords, xyxy2xywh, strip_optimizer, set_logging, increment_path
 from utils.plots import plot_one_box
+from utils.distance import REFERENCE_WIDTHS_M, estimate_speed_kmh
 from utils.torch_utils import select_device, load_classifier, time_synchronized
 from deep_sort.utils.parser import get_config
 from deep_sort.deep_sort import DeepSort
@@ -33,37 +34,29 @@ def bbox_rel(image_width, image_height, *xyxy):
     return x_c, y_c, w, h
 
 
-def Estimated_speed(locations, fps, width):
-    present_IDs = []
-    prev_IDs = []
-    work_IDs = []
-    work_IDs_index = []
-    work_IDs_prev_index = []
-    work_locations = []  # Current frame: center x/y, track ID, class, and pixel width
-    work_prev_locations = []  # Previous frame in the same format
+def Estimated_speed(locations, fps, width, frame_interval=5):
     speed = []
-    for i in range(len(locations[1])):
-        present_IDs.append(locations[1][i][2])  # Collect current vehicle track IDs
-    for i in range(len(locations[0])):
-        prev_IDs.append(locations[0][i][2])  # Collect previous vehicle track IDs
-    for m, n in enumerate(present_IDs):
-        if n in prev_IDs:  # Retain vehicle IDs detected in both sampled frames
-            work_IDs.append(n)
-            work_IDs_index.append(m)
-    for x in work_IDs_index:  # Store matched detections from the current frame
-        work_locations.append(locations[1][x])
-    for y, z in enumerate(prev_IDs):
-        if z in work_IDs:  # Find matching indices from the previous frame
-            work_IDs_prev_index.append(y)
-    for x in work_IDs_prev_index:  # Store matched detections from the previous frame
-        work_prev_locations.append(locations[0][x])
-    for i in range(len(work_IDs)):
-        speed.append(
-            math.sqrt((work_locations[i][0] - work_prev_locations[i][0]) ** 2 +  # Map pixel displacement to real-world speed
-                      (work_locations[i][1] - work_prev_locations[i][1]) ** 2) *  # Oblique viewpoints may underestimate motion
-            width[work_locations[i][3]] / (work_locations[i][4]) * fps / 5 * 3.6 * 2)
-    for i in range(len(speed)):
-        speed[i] = [round(speed[i], 1), work_locations[i][2]]  # Store speed in km/h with its track ID
+    previous_by_id = {int(item[2]): item for item in locations[0]}
+    current_by_id = {int(item[2]): item for item in locations[1]}
+    for track_id in sorted(previous_by_id.keys() & current_by_id.keys()):
+        previous = previous_by_id[track_id]
+        current = current_by_id[track_id]
+        class_id = int(current[3])
+        reference_width = width.get(class_id)
+        if reference_width is None:
+            continue
+        pixel_displacement = math.sqrt(
+            (current[0] - previous[0]) ** 2
+            + (current[1] - previous[1]) ** 2
+        )
+        speed_kmh = estimate_speed_kmh(
+            pixel_displacement,
+            current[4],
+            reference_width,
+            fps,
+            frame_interval=frame_interval,
+        )
+        speed.append([round(speed_kmh, 1), track_id])
     return speed
 
 def detect(save_img=False):
@@ -88,9 +81,9 @@ def detect(save_img=False):
                         max_dist=cfg.DEEPSORT.MAX_DIST, min_confidence=cfg.DEEPSORT.MIN_CONFIDENCE,
                         nms_max_overlap=cfg.DEEPSORT.NMS_MAX_OVERLAP, max_iou_distance=cfg.DEEPSORT.MAX_IOU_DISTANCE,
                         max_age=cfg.DEEPSORT.MAX_AGE, n_init=cfg.DEEPSORT.N_INIT, nn_budget=cfg.DEEPSORT.NN_BUDGET,
-                        use_cuda=torch.cuda.is_available())
-    # Approximate real-world widths by COCO class ID and a braking-time threshold.
-    width = [0, 0.2, 1.85, 0.5, 0, 2.3, 0, 2.5]  # bicycle, car, motorcycle, bus, and truck widths in meters
+                        use_cuda=torch.cuda.is_available(),
+                        association_metric=cfg.DEEPSORT.get('ASSOCIATION_METRIC', 'ciou'))
+    # Approximate real-world widths by the active model's class ordering.
     time_person = 3   # Seconds from driver response to a complete stop
     locations = []
     speed = []
@@ -123,6 +116,7 @@ def detect(save_img=False):
 
     # Get names and colors
     names = model.module.names if hasattr(model, 'module') else model.names
+    width = {index: REFERENCE_WIDTHS_M[name] for index, name in enumerate(names) if name in REFERENCE_WIDTHS_M}
     # colors = [[random.randint(0, 255) for _ in range(3)] for _ in names]
 
     # Resize display frames without changing inference geometry.
@@ -199,25 +193,24 @@ def detect(save_img=False):
                 box_centers = []
                 for i, each_box in enumerate(outputs):
                     # Calculate each bounding-box center.
-                    if each_box[5] == 1 or each_box[5] == 2 or each_box[5] == 3 or each_box[5] == 5 or each_box[5] == 7:
+                    if int(each_box[5]) in width:
                         box_centers.append([(each_box[0] + each_box[2]) / 2, (each_box[1] + each_box[3]) / 2, each_box[4],
                                         each_box[5], each_box[2] - each_box[0]])
                 location = box_centers
                 # Record each center and vehicle ID for trajectory analysis.
                 if len(location) != 0:
-                    with open('track.txt', 'a+') as track_record:
+                    with open(save_dir / 'track.txt', 'a+', encoding='utf-8') as track_record:
                         track_record.write('frame:%s\n' % str(frame_idx))
                         for j in range(len(location)):
                             track_record.write('id:%s,x:%s,y:%s\n' % (str(location[j][2]), str(location[j][0]), str(location[j][1])))
-                    print('done!')
                 locations.append(location)
-                print(len(locations))
                 # Estimate and record speed every five frames.
                 if len(locations) == 5:
+                    speed = []
                     if len(locations[0]) and len(locations[-1]) != 0:
                         locations = [locations[0], locations[-1]]
                         speed = Estimated_speed(locations, fps, width)
-                    with open('speed.txt', 'a+') as speed_record:
+                    with open(save_dir / 'speed.txt', 'a+', encoding='utf-8') as speed_record:
                         for sp in speed:
                             speed_record.write('id:%s %skm/h\n' % (str(sp[1]), str(sp[0])))  # Append speed by track ID
                     locations = []
@@ -227,7 +220,7 @@ def detect(save_img=False):
                     conf2 = float(f'{conf:.2f}')
                     if conf2 > 0.40:   # Hide bounding boxes below 0.40 confidence
                         # Estimate distance only for supported road-user classes.
-                        if names[int(cls)] == 'bicycle' or names[int(cls)] == 'car' or names[int(cls)] == 'motorcycle' or names[int(cls)] == 'bus' or names[int(cls)] == 'truck':
+                        if names[int(cls)] in REFERENCE_WIDTHS_M:
                             if save_txt:  # Write to file
                                 xywh = (xyxy2xywh(torch.tensor(xyxy).view(1, 4)) / gn).view(
                                     -1).tolist()  # normalized xywh

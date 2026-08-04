@@ -39,6 +39,52 @@ def iou(bbox, candidates):
     return area_intersection / (area_bbox + area_candidates - area_intersection)
 
 
+def ciou(bbox, candidates, eps=1e-7):
+    """Compute Complete IoU for one TLWH box against candidate TLWH boxes.
+
+    Unlike IoU, CIoU retains center-distance and aspect-ratio information when
+    boxes do not overlap, which makes it useful for short-gap association.
+    """
+    bbox = np.asarray(bbox, dtype=np.float64)
+    candidates = np.asarray(candidates, dtype=np.float64)
+    overlap = iou(bbox, candidates)
+
+    bbox_center = bbox[:2] + bbox[2:] / 2.0
+    candidate_centers = candidates[:, :2] + candidates[:, 2:] / 2.0
+    center_distance = np.square(candidate_centers - bbox_center).sum(axis=1)
+
+    enclosing_tl = np.minimum(bbox[:2], candidates[:, :2])
+    enclosing_br = np.maximum(bbox[:2] + bbox[2:], candidates[:, :2] + candidates[:, 2:])
+    enclosing_diagonal = np.square(enclosing_br - enclosing_tl).sum(axis=1) + eps
+
+    aspect_difference = (
+        np.arctan(candidates[:, 2] / np.maximum(candidates[:, 3], eps))
+        - np.arctan(bbox[2] / max(bbox[3], eps))
+    )
+    aspect_penalty = 4.0 / np.pi ** 2 * np.square(aspect_difference)
+    alpha = aspect_penalty / np.maximum(1.0 - overlap + aspect_penalty, eps)
+    return overlap - center_distance / enclosing_diagonal - alpha * aspect_penalty
+
+
+def ciou_cost(tracks, detections, track_indices=None, detection_indices=None):
+    """Return a normalized CIoU association cost in the range [0, 1]."""
+    if track_indices is None:
+        track_indices = np.arange(len(tracks))
+    if detection_indices is None:
+        detection_indices = np.arange(len(detections))
+
+    cost_matrix = np.zeros((len(track_indices), len(detection_indices)))
+    for row, track_idx in enumerate(track_indices):
+        if tracks[track_idx].time_since_update > 1:
+            cost_matrix[row, :] = linear_assignment.INFTY_COST
+            continue
+        bbox = tracks[track_idx].to_tlwh()
+        candidates = np.asarray([detections[i].tlwh for i in detection_indices])
+        similarity = np.clip(ciou(bbox, candidates), -1.0, 1.0)
+        cost_matrix[row, :] = (1.0 - similarity) / 2.0
+    return cost_matrix
+
+
 def iou_cost(tracks, detections, track_indices=None,
              detection_indices=None):
     """An intersection over union distance metric.

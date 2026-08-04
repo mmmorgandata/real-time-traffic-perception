@@ -1,9 +1,13 @@
 import os
 import numpy as np
 import copy
+
+# motmetrics 1.4 still calls this NumPy alias, which was removed in NumPy 2.0.
+if not hasattr(np, "asfarray"):
+    np.asfarray = lambda values: np.asarray(values, dtype=float)
+
 import motmetrics as mm
-mm.lap.default_solver = 'lap'
-from utils.io import read_results, unzip_objs
+from .io import read_results, unzip_objs
 
 
 class Evaluator(object):
@@ -79,7 +83,9 @@ class Evaluator(object):
         return self.acc
 
     @staticmethod
-    def get_summary(accs, names, metrics=('mota', 'num_switches', 'idp', 'idr', 'idf1', 'precision', 'recall')):
+    def get_summary(accs, names, metrics=('mota', 'motp', 'num_switches', 'num_misses',
+                                           'num_false_positives', 'idp', 'idr', 'idf1',
+                                           'precision', 'recall')):
         names = copy.deepcopy(names)
         if metrics is None:
             metrics = mm.metrics.motchallenge_metrics
@@ -98,6 +104,5 @@ class Evaluator(object):
     @staticmethod
     def save_summary(summary, filename):
         import pandas as pd
-        writer = pd.ExcelWriter(filename)
-        summary.to_excel(writer)
-        writer.save()
+        with pd.ExcelWriter(filename) as writer:
+            summary.to_excel(writer)

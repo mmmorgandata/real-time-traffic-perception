@@ -31,3 +31,9 @@ flipud: 0.0  # image flip up-down (probability)
 fliplr: 0.5  # image flip left-right (probability)
 mosaic: 1.0  # image mosaic (probability)
 mixup: 0.0  # image mixup (probability)
+
+# Bounding-box regression used by the improved traffic detector.
+box_loss: wiou
+wiou_momentum: 0.01
+wiou_gamma: 1.9
+wiou_delta: 3.0

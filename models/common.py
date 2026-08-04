@@ -45,6 +45,74 @@ class Conv(nn.Module):
         return self.act(self.conv(x))
 
 
+class GSConv(nn.Module):
+    """Lightweight convolution used by SlimNeck feature fusion."""
+
+    def __init__(self, c1, c2, k=1, s=1, g=1, act=True):
+        super().__init__()
+        if c2 % 2:
+            raise ValueError("GSConv requires an even output-channel count")
+        hidden = c2 // 2
+        self.primary = Conv(c1, hidden, k, s, g=g, act=act)
+        self.cheap = Conv(hidden, hidden, 5, 1, g=hidden, act=act)
+
+    def forward(self, x):
+        primary = self.primary(x)
+        combined = torch.cat((primary, self.cheap(primary)), dim=1)
+        batch, channels, height, width = combined.shape
+        shuffled = combined.reshape(batch, 2, channels // 2, height, width)
+        shuffled = shuffled.transpose(1, 2).contiguous()
+        return shuffled.reshape(batch, channels, height, width)
+
+
+class GSBottleneck(nn.Module):
+    """GSConv bottleneck with a lightweight residual projection."""
+
+    def __init__(self, c1, c2, shortcut=True, e=0.5):
+        super().__init__()
+        hidden = max(int(c2 * e), 2)
+        hidden += hidden % 2
+        self.main = nn.Sequential(
+            GSConv(c1, hidden, 1, 1),
+            GSConv(hidden, c2, 3, 1, act=False),
+        )
+        self.shortcut = Conv(c1, c2, 1, 1, act=False) if shortcut or c1 != c2 else nn.Identity()
+
+    def forward(self, x):
+        return self.main(x) + self.shortcut(x)
+
+
+class VoVGSCSP(nn.Module):
+    """One-shot aggregation block for a GSConv-based SlimNeck."""
+
+    def __init__(self, c1, c2, n=1, shortcut=True, e=0.5):
+        super().__init__()
+        hidden = max(int(c2 * e), 2)
+        hidden += hidden % 2
+        self.branch1 = Conv(c1, hidden, 1, 1)
+        self.branch2 = Conv(c1, hidden, 1, 1)
+        self.blocks = nn.Sequential(*[GSBottleneck(hidden, hidden, shortcut=shortcut, e=1.0) for _ in range(n)])
+        self.fuse = Conv(2 * hidden, c2, 1, 1)
+
+    def forward(self, x):
+        return self.fuse(torch.cat((self.blocks(self.branch1(x)), self.branch2(x)), dim=1))
+
+
+class SimAM(nn.Module):
+    """Parameter-free 3D attention from the SimAM energy formulation."""
+
+    def __init__(self, e_lambda=1e-4):
+        super().__init__()
+        self.e_lambda = e_lambda
+        self.activation = nn.Sigmoid()
+
+    def forward(self, x):
+        spatial_elements = max(x.shape[2] * x.shape[3] - 1, 1)
+        deviation = (x - x.mean(dim=(2, 3), keepdim=True)).pow(2)
+        energy = deviation / (4 * (deviation.sum(dim=(2, 3), keepdim=True) / spatial_elements + self.e_lambda)) + 0.5
+        return x * self.activation(energy)
+
+
 class TransformerLayer(nn.Module):
     # Transformer layer https://arxiv.org/abs/2010.11929 (LayerNorm layers removed for better performance)
     def __init__(self, c, num_heads):

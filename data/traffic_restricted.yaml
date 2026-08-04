@@ -1,0 +1,9 @@
+# Dataset template for the restricted industry-partner dashcam dataset.
+# Keep the actual dataset outside this repository and update these paths locally.
+train: ../datasets/traffic/images/train
+val: ../datasets/traffic/images/val
+test: ../datasets/traffic/images/test
+
+nc: 5
+names: [car, van, medium_truck, truck, motorcycle]
+

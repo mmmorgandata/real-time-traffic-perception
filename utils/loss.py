@@ -85,6 +85,39 @@ class QFocalLoss(nn.Module):
             return loss
 
 
+class WiseIoULoss(nn.Module):
+    """Wise-IoU v3 with a dynamic non-monotonic focusing mechanism."""
+
+    def __init__(self, momentum=0.01, gamma=1.9, delta=3.0, eps=1e-7):
+        super().__init__()
+        self.momentum = momentum
+        self.gamma = gamma
+        self.delta = delta
+        self.eps = eps
+        self.register_buffer("iou_mean", torch.tensor(1.0))
+
+    def forward(self, pred_boxes, target_boxes):
+        iou = bbox_iou(pred_boxes.T, target_boxes, x1y1x2y2=False).clamp(min=0.0, max=1.0)
+        iou_loss = 1.0 - iou
+
+        pred_xy, pred_wh = pred_boxes[:, :2], pred_boxes[:, 2:4]
+        target_xy, target_wh = target_boxes[:, :2], target_boxes[:, 2:4]
+        pred_min, pred_max = pred_xy - pred_wh / 2, pred_xy + pred_wh / 2
+        target_min, target_max = target_xy - target_wh / 2, target_xy + target_wh / 2
+        enclosing_min = torch.minimum(pred_min, target_min)
+        enclosing_max = torch.maximum(pred_max, target_max)
+        center_distance = (pred_xy - target_xy).pow(2).sum(dim=1)
+        enclosing_diagonal = (enclosing_max - enclosing_min).pow(2).sum(dim=1).clamp(min=self.eps)
+        distance_attention = torch.exp(center_distance / enclosing_diagonal.detach())
+
+        if self.training:
+            with torch.no_grad():
+                self.iou_mean.mul_(1.0 - self.momentum).add_(self.momentum * iou_loss.detach().mean())
+        beta = iou_loss.detach() / self.iou_mean.clamp(min=self.eps)
+        focusing = beta / (self.delta * torch.pow(self.gamma, beta - self.delta))
+        return focusing * distance_attention * iou_loss, iou
+
+
 class ComputeLoss:
     # Compute losses
     def __init__(self, model, autobalance=False):
@@ -108,6 +141,12 @@ class ComputeLoss:
         self.balance = {3: [4.0, 1.0, 0.4]}.get(det.nl, [4.0, 1.0, 0.25, 0.06, .02])  # P3-P7
         self.ssi = list(det.stride).index(16) if autobalance else 0  # stride 16 index
         self.BCEcls, self.BCEobj, self.gr, self.hyp, self.autobalance = BCEcls, BCEobj, model.gr, h, autobalance
+        self.box_loss_name = h.get('box_loss', 'ciou').lower()
+        self.wise_iou = WiseIoULoss(
+            momentum=h.get('wiou_momentum', 0.01),
+            gamma=h.get('wiou_gamma', 1.9),
+            delta=h.get('wiou_delta', 3.0),
+        ).to(device)
         for k in 'na', 'nc', 'nl', 'anchors':
             setattr(self, k, getattr(det, k))
 
@@ -129,8 +168,15 @@ class ComputeLoss:
                 pxy = ps[:, :2].sigmoid() * 2. - 0.5
                 pwh = (ps[:, 2:4].sigmoid() * 2) ** 2 * anchors[i]
                 pbox = torch.cat((pxy, pwh), 1)  # predicted box
-                iou = bbox_iou(pbox.T, tbox[i], x1y1x2y2=False, CIoU=True)  # iou(prediction, target)
-                lbox += (1.0 - iou).mean()  # iou loss
+                if self.box_loss_name == 'wiou':
+                    box_loss, iou = self.wise_iou(pbox, tbox[i])
+                    lbox += box_loss.mean()
+                elif self.box_loss_name == 'ciou':
+                    iou = bbox_iou(pbox.T, tbox[i], x1y1x2y2=False, CIoU=True)
+                    lbox += (1.0 - iou).mean()
+                else:
+                    iou = bbox_iou(pbox.T, tbox[i], x1y1x2y2=False)
+                    lbox += (1.0 - iou).mean()
 
                 # Objectness
                 tobj[b, a, gj, gi] = (1.0 - self.gr) + self.gr * iou.detach().clamp(0).type(tobj.dtype)  # iou ratio
@@ -208,7 +254,12 @@ class ComputeLoss:
 
             # Append
             a = t[:, 6].long()  # anchor indices
-            indices.append((b, a, gj.clamp_(0, gain[3] - 1), gi.clamp_(0, gain[2] - 1)))  # image, anchor, grid indices
+            indices.append((
+                b,
+                a,
+                gj.clamp_(0, int(gain[3].item()) - 1),
+                gi.clamp_(0, int(gain[2].item()) - 1),
+            ))  # image, anchor, grid indices
             tbox.append(torch.cat((gxy - gij, gwh), 1))  # box
             anch.append(anchors[a])  # anchors
             tcls.append(c)  # class

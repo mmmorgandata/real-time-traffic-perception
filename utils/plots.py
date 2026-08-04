@@ -20,11 +20,7 @@ from scipy.signal import butter, filtfilt
 
 from utils.general import xywh2xyxy, xyxy2xywh
 from utils.metrics import fitness
-from utils.distance import detect_distance_bicycle
-from utils.distance import detect_distance_car
-from utils.distance import detect_distance_motorcycle
-from utils.distance import detect_distance_bus
-from utils.distance import detect_distance_truck
+from utils.distance import REFERENCE_HEIGHTS_M, collision_risk, estimate_distance_m
 
 
 # Settings
@@ -40,13 +36,7 @@ def draw_speed(img, speed, bbox_xywh, identities, time_person, dis_m):
                 cv2.putText(img, str(j[0]) + 'km/h', (xy[0], xy[1] - 30), cv2.FONT_HERSHEY_PLAIN, 2.3, [0, 0, 255],
                             2)
                 if j[0]:
-                    t = dis_m/(float(j[0])*0.277777778)  # Convert km/h to m/s and estimate time to collision
-                    if t <= (time_person * 0.5):  # Less than half the braking-time threshold: high risk
-                        flag = "High risk"
-                    elif time_person >= t >= (time_person * 0.5):  # Between half and all of the threshold: low risk
-                        flag = "Low risk"
-                    else:  # Above the braking-time threshold: no warning
-                        flag = "No risk"
+                    flag, _ = collision_risk(dis_m, float(j[0]), time_person)
                 break
     return img, flag
 
@@ -78,28 +68,19 @@ def butter_lowpass_filtfilt(data, cutoff=1500, fs=50000, order=5):
     return filtfilt(b, a, data)  # forward-backward filter
 
 
-def plot_one_box(x, img, speed, outputs, time_person, color=None, label=None, line_thickness=3, name=None):
+def plot_one_box(x, img, speed=None, outputs=None, time_person=3.0, color=None, label=None, line_thickness=3, name=None):
     # Plots one bounding box on image img
     tl = line_thickness or round(0.002 * (img.shape[0] + img.shape[1]) / 2) + 1  # line/font thickness
     color = color or [random.randint(0, 255) for _ in range(3)]
     c1, c2 = (int(x[0]), int(x[1])), (int(x[2]), int(x[3]))
     # w = int(x[2]) - int(x[0])  # Bounding-box width
     h = int(x[3]) - int(x[1])    # Bounding-box height
-    dis_m = 1.00
-    if name == 'bicycle':    # Select the distance model for the detected class
-        dis_m = detect_distance_bicycle(h)
-    elif name == 'car':
-        dis_m = detect_distance_car(h)
-    elif name == 'motorcycle':
-        dis_m = detect_distance_motorcycle(h)
-    elif name == 'bus':
-        dis_m = detect_distance_bus(h)
-    elif name == 'truck':
-        dis_m = detect_distance_truck(h)
+    dis_m = estimate_distance_m(h, name) if name in REFERENCE_HEIGHTS_M else float('nan')
     label += f'  {dis_m}m'    # Append the estimated distance to the label
     # Compare estimated time to collision with the configured braking-time threshold.
     flag=''
-    if len(outputs) > 0:
+    speed = speed or []
+    if outputs is not None and len(outputs) > 0:
         bbox_xyxy = outputs[:, :4]
         identities = outputs[:, -2]
         img, flag = draw_speed(img, speed, bbox_xyxy, identities, time_person, dis_m)
