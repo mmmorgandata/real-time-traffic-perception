@@ -16,17 +16,29 @@ The public implementation follows the method described in the thesis:
 
 The warning visualization uses green for normal conditions, yellow for low risk, and red for high risk. The research prototype uses a three-second time-to-collision threshold, with high risk at 1.5 seconds or less.
 
-## What is reproducible
+## Core equations
 
-The repository includes the model modules, model configuration, loss implementation, training and validation entry points, tracking evaluation, geometry calculations, and automated tests. A one-epoch synthetic smoke run verifies that model construction, forward and backward passes, Wise-IoU training, validation, checkpoint writing, and curve generation work together.
+![Original monocular distance-estimation diagram from the thesis](results/assets/monocular-distance-estimation.png)
 
-Except for the short processed demonstration under the results section, the partner-provided recordings, annotations, dataset splits, production detector weights, and DeepSORT ReID checkpoint are not publicly distributed because they are governed by the industry collaboration agreement. Therefore:
+In the diagram, **A** is the ego vehicle, **B** and **C** are vehicles ahead, **P** is the camera center, **f** is the calibrated focal length, **H** is the reference vehicle dimension, and **Z** is the longitudinal distance. The detected image-space dimension is denoted by **p**. Under the pinhole-camera assumption, similar triangles give:
 
-- the software and experiment procedure are reproducible;
-- authorized users can retrain and evaluate with the restricted artifacts;
-- the exact thesis metrics cannot be independently regenerated from this public repository alone.
+```text
+D = (F * W) / P
+```
 
-The implementation is based on the original anchor-based YOLOv5 training stack found in the project archive. It intentionally keeps that stack and applies the thesis-inspired lightweight modules with minimal structural change.
+where `D` is the target distance, `F` is the focal length in pixels, `W` is the known reference width or height of the target class, and `P` is the corresponding detected width or height in pixels. The implementation then uses the following calculations:
+
+```text
+distance_m = reference_height_m * focal_length_px / bounding_box_height_px
+
+speed_kmh = pixel_displacement * reference_width_m / bounding_box_width_px
+            * frames_per_second / sampled_frame_interval
+            * perspective_scale * 3.6
+
+time_to_collision_s = distance_m / closing_speed_mps
+```
+
+Reference dimensions and focal length in `utils/distance.py` are prototype defaults. They must be calibrated for the camera, mounting geometry, road perspective, and target vehicle population.
 
 ## Reported thesis results
 
@@ -52,6 +64,18 @@ The curves show selected training results from the restricted dataset. Source da
 The overlay shows traffic classes, confidence scores, estimated following distances, tracked speeds, and color-coded warning states. This clip is a qualitative system demonstration; it is not a substitute for the quantitative evaluation above, and its geometric estimates require camera-specific calibration.
 
 [Open the 18-second H.264 MP4](https://raw.githubusercontent.com/mmmorgandata/real-time-traffic-perception/main/results/assets/traffic-perception-demo.mp4)
+
+## What is reproducible
+
+The repository includes the model modules, model configuration, loss implementation, training and validation entry points, tracking evaluation, geometry calculations, and automated tests. A one-epoch synthetic smoke run verifies that model construction, forward and backward passes, Wise-IoU training, validation, checkpoint writing, and curve generation work together.
+
+Except for the short processed demonstration under the results section, the partner-provided recordings, annotations, dataset splits, production detector weights, and DeepSORT ReID checkpoint are not publicly distributed because they are governed by the industry collaboration agreement. Therefore:
+
+- the software and experiment procedure are reproducible;
+- authorized users can retrain and evaluate with the restricted artifacts;
+- the exact thesis metrics cannot be independently regenerated from this public repository alone.
+
+The implementation is based on the original anchor-based YOLOv5 training stack found in the project archive. It intentionally keeps that stack and applies the thesis-inspired lightweight modules with minimal structural change.
 
 ## Repository structure
 
@@ -160,30 +184,6 @@ python train.py --help
 python test.py --help
 python evaluate_tracking.py --help
 ```
-
-## Core equations
-
-![Original monocular distance-estimation diagram from the thesis](results/assets/monocular-distance-estimation.png)
-
-In the diagram, **A** is the ego vehicle, **B** and **C** are vehicles ahead, **P** is the camera center, **f** is the calibrated focal length, **H** is the reference vehicle dimension, and **Z** is the longitudinal distance. The detected image-space dimension is denoted by **p**. Under the pinhole-camera assumption, similar triangles give:
-
-```text
-D = (F * W) / P
-```
-
-where `D` is the target distance, `F` is the focal length in pixels, `W` is the known reference width or height of the target class, and `P` is the corresponding detected width or height in pixels. The implementation then uses the following calculations:
-
-```text
-distance_m = reference_height_m * focal_length_px / bounding_box_height_px
-
-speed_kmh = pixel_displacement * reference_width_m / bounding_box_width_px
-            * frames_per_second / sampled_frame_interval
-            * perspective_scale * 3.6
-
-time_to_collision_s = distance_m / closing_speed_mps
-```
-
-Reference dimensions and focal length in `utils/distance.py` are prototype defaults. They must be calibrated for the camera, mounting geometry, road perspective, and target vehicle population.
 
 ## Limitations
 
