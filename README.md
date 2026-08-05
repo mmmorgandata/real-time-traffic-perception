@@ -16,6 +16,50 @@ The public implementation follows the method described in the thesis:
 
 The warning visualization uses green for normal conditions, yellow for low risk, and red for high risk. The research prototype uses a three-second time-to-collision threshold, with high risk at 1.5 seconds or less.
 
+## Improved YOLOv5 detector
+
+### YOLOv5 baseline and SlimNeck
+
+The detector retains the original anchor-based YOLOv5 backbone, three-scale feature pyramid, and detection head. Its conventional neck convolutions and CSP fusion blocks are replaced with `GSConv` and `VoVGSCSP`. GSConv combines a standard convolution branch with a low-cost depthwise branch and channel shuffling. VoVGSCSP aggregates GS bottlenecks through a cross-stage partial structure. Together, these modules reduce redundant neck computation while preserving multi-scale feature fusion for small and distant traffic targets.
+
+The architecture is defined in [`models/improved_yolov5s_slimneck.yaml`](models/improved_yolov5s_slimneck.yaml), and the modules are implemented in [`models/common.py`](models/common.py).
+
+### SimAM attention
+
+SimAM is a parameter-free spatial-and-channel attention mechanism. For each feature activation, it derives an importance weight from the activation's deviation from the channel mean and variance:
+
+```text
+A = sigmoid((X - mean(X))^2 / (4 * (variance(X) + lambda)) + 0.5)
+X_attended = X * A
+```
+
+Because SimAM introduces no trainable attention parameters, it improves feature emphasis without adding a separate learned attention network. In this model it is applied after the final backbone block and after each major neck fusion stage. The implementation uses `lambda = 1e-4`.
+
+### Wise-IoU localization loss
+
+Bounding-box regression uses the implemented Wise-IoU v3 variant instead of the baseline CIoU loss. It combines IoU error, center-distance attention, and a dynamic non-monotonic focusing factor:
+
+```text
+L_iou = 1 - IoU
+beta = L_iou / running_mean(L_iou)
+focus(beta) = beta / (delta * gamma^(beta - delta))
+L_wiou = focus(beta) * exp(squared_center_distance / squared_enclosing_diagonal) * L_iou
+```
+
+The running mean represents the current regression quality. The focusing term reduces the dominance of both trivial high-quality anchors and extreme low-quality outliers, directing more learning effort toward informative medium-quality examples. The default implementation uses `gamma = 1.9`, `delta = 3.0`, and a running-mean momentum of `0.01`.
+
+The complete detector objective remains a weighted combination of localization, objectness, and classification losses:
+
+```text
+L_total = lambda_box * L_wiou + lambda_obj * BCE_objectness + lambda_cls * BCE_classification
+```
+
+The loss is implemented in [`utils/loss.py`](utils/loss.py), with its default selection and hyperparameters in [`data/hyp.scratch.yaml`](data/hyp.scratch.yaml).
+
+### CIoU-based tracking association
+
+DeepSORT still uses appearance embeddings and motion prediction for primary association. For unmatched tracks and detections, the spatial cost uses CIoU rather than plain IoU. CIoU incorporates overlap, center distance, and aspect-ratio consistency, so it retains useful geometric information when predicted and detected boxes do not overlap. The association implementation is in [`deep_sort/deep_sort/sort/iou_matching.py`](deep_sort/deep_sort/sort/iou_matching.py).
+
 ## Core equations
 
 ![Original monocular distance-estimation diagram from the thesis](results/assets/monocular-distance-estimation.png)
