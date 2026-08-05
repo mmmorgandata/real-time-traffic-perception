@@ -2,12 +2,6 @@
 
 An industry-partnered undergraduate capstone for vehicle detection, multi-object tracking, monocular distance and speed estimation, and rear-end collision warning in dashcam video.
 
-## Demo
-
-[![Traffic perception demo showing detections, estimated distances, and tracked speeds](results/assets/traffic-perception-demo.jpg)](results/assets/traffic-perception-demo.mp4)
-
-Click the preview to watch an 18-second H.264 MP4 demonstration. The overlay shows detected traffic participants, confidence scores, estimated following distances, and tracked speeds. The demonstration is qualitative; the displayed geometric estimates require camera-specific calibration before deployment.
-
 ## Method
 
 The public implementation follows the method described in the thesis:
@@ -26,7 +20,7 @@ The warning visualization uses green for normal conditions, yellow for low risk,
 
 The repository includes the model modules, model configuration, loss implementation, training and validation entry points, tracking evaluation, geometry calculations, and automated tests. A one-epoch synthetic smoke run verifies that model construction, forward and backward passes, Wise-IoU training, validation, checkpoint writing, and curve generation work together.
 
-Except for the short processed demonstration above, the partner-provided recordings, annotations, dataset splits, production detector weights, and DeepSORT ReID checkpoint are not publicly distributed because they are governed by the industry collaboration agreement. Therefore:
+Except for the short processed demonstration under the results section, the partner-provided recordings, annotations, dataset splits, production detector weights, and DeepSORT ReID checkpoint are not publicly distributed because they are governed by the industry collaboration agreement. Therefore:
 
 - the software and experiment procedure are reproducible;
 - authorized users can retrain and evaluate with the restricted artifacts;
@@ -50,6 +44,14 @@ The reported optimized detector and optimized DeepSORT pipeline reached 93.64% M
 ![Improved YOLOv5 training and validation curves](results/assets/improved_yolov5_training_curves.png)
 
 The curves show selected training results from the restricted dataset. Source data and raw experiment logs remain private. See [`results/README.md`](results/README.md) for metric definitions and reporting scope.
+
+### Qualitative performance demonstration
+
+![Traffic perception demo showing detections, estimated distances, and tracked speeds](results/assets/traffic-perception-demo.gif)
+
+The overlay shows traffic classes, confidence scores, estimated following distances, tracked speeds, and color-coded warning states. This clip is a qualitative system demonstration; it is not a substitute for the quantitative evaluation above, and its geometric estimates require camera-specific calibration.
+
+[Open the 18-second H.264 MP4](https://raw.githubusercontent.com/mmmorgandata/real-time-traffic-perception/main/results/assets/traffic-perception-demo.mp4)
 
 ## Repository structure
 
@@ -161,7 +163,15 @@ python evaluate_tracking.py --help
 
 ## Core equations
 
-![Monocular distance estimation geometry](results/assets/monocular-distance-estimation.svg)
+![Original monocular distance-estimation diagram from the thesis](results/assets/monocular-distance-estimation.png)
+
+In the diagram, **A** is the ego vehicle, **B** and **C** are vehicles ahead, **P** is the camera center, **f** is the calibrated focal length, **H** is the reference vehicle dimension, and **Z** is the longitudinal distance. The detected image-space dimension is denoted by **p**. Under the pinhole-camera assumption, similar triangles give:
+
+```text
+D = (F * W) / P
+```
+
+where `D` is the target distance, `F` is the focal length in pixels, `W` is the known reference width or height of the target class, and `P` is the corresponding detected width or height in pixels. The implementation then uses the following calculations:
 
 ```text
 distance_m = reference_height_m * focal_length_px / bounding_box_height_px
