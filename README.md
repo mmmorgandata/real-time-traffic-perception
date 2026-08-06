@@ -26,6 +26,8 @@ The warning visualization uses green for normal conditions, yellow for low risk,
 
 ### YOLOv5 baseline and SlimNeck
 
+Here, “lightweight” means reducing parameter count, computation, memory use, and inference latency while preserving detection accuracy—so the model is better suited to real-time inference on in-vehicle devices, edge platforms, or commodity GPUs.
+
 For a warning pipeline, accuracy is only useful if inference can keep pace with the incoming video. The detector therefore retains the anchor-based YOLOv5 backbone, three-scale feature pyramid, and detection head, while replacing conventional neck convolutions and CSP fusion blocks with GSConv and VoVGSCSP. GSConv combines a standard convolution branch with a low-cost depthwise branch and channel shuffling. VoVGSCSP aggregates GS bottlenecks through a cross-stage partial structure.
 
 This design targets repeated feature-fusion cost instead of removing an entire prediction scale. The trade-off is that a smaller neck can lose fine-grained cues for distant or occluded vehicles; SimAM attention and Wise-IoU regression are used alongside SlimNeck to preserve feature selection and localization capacity.
