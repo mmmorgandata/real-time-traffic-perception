@@ -1,5 +1,5 @@
 model,precision_percent,recall_percent,map_percent,fps,parameters_millions,status
-YOLOv5 reference,92.5,91.2,96.3,34.1,21.9,reported_in_thesis
-YOLOv7 reference,93.2,92.4,95.2,45.8,37.4,reported_in_thesis
-YOLOv5 baseline,95.4,95.2,95.8,46.2,32.6,reported_in_thesis
-Improved YOLOv5,96.9,96.3,97.5,48.2,17.2,reported_in_thesis
+YOLOv5 comparison,92.5,91.2,96.3,34.1,21.9,reported_in_thesis
+YOLOv7 comparison,93.2,92.4,95.2,45.8,37.4,reported_in_thesis
+Thesis baseline detector,95.4,95.2,95.8,46.2,32.6,reported_in_thesis
+Thesis improved detector,96.9,96.3,97.5,48.2,17.2,reported_in_thesis
